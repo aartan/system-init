@@ -79,6 +79,7 @@ packages_install_module() {
     return 0
   fi
 
+  local -a apt_required=() apt_optional=()
   local -a dnf_required=() dnf_optional=()
   local -a flatpak_required=() flatpak_optional=()
   local -a brew_required=() brew_optional=() cask_required=() cask_optional=()
@@ -105,6 +106,15 @@ packages_install_module() {
     fi
 
     case "$manager" in
+      apt)
+        if ! packages_array_contains "$package" "${apt_required[@]}" "${apt_optional[@]}"; then
+          if [[ "$optional" == "optional" ]]; then
+            apt_optional+=("$package")
+          else
+            apt_required+=("$package")
+          fi
+        fi
+        ;;
       dnf)
         if ! packages_array_contains "$package" "${dnf_required[@]}" "${dnf_optional[@]}"; then
           if [[ "$optional" == "optional" ]]; then
@@ -147,6 +157,12 @@ packages_install_module() {
     esac
   done <"$file"
 
+  if (( ${#apt_required[@]} > 0 )); then
+    if ! apt_install "${apt_required[@]}"; then
+      record_failure "Failed to install required apt packages for module '$module'."
+    fi
+  fi
+
   if (( ${#dnf_required[@]} > 0 )); then
     if ! dnf_install "${dnf_required[@]}"; then
       record_failure "Failed to install required DNF packages for module '$module'."
@@ -172,6 +188,12 @@ packages_install_module() {
   fi
 
   if packages_optional_apps_enabled; then
+    if (( ${#apt_optional[@]} > 0 )); then
+      if ! apt_install "${apt_optional[@]}"; then
+        record_warning "Optional apt packages failed for module '$module'."
+      fi
+    fi
+
     if (( ${#dnf_optional[@]} > 0 )); then
       if ! dnf_install "${dnf_optional[@]}"; then
         record_warning "Optional DNF packages failed for module '$module'."
@@ -195,7 +217,7 @@ packages_install_module() {
         record_warning "Optional Homebrew casks failed for module '$module'."
       fi
     fi
-  elif (( ${#dnf_optional[@]} + ${#flatpak_optional[@]} + ${#brew_optional[@]} + ${#cask_optional[@]} > 0 )); then
+  elif (( ${#apt_optional[@]} + ${#dnf_optional[@]} + ${#flatpak_optional[@]} + ${#brew_optional[@]} + ${#cask_optional[@]} > 0 )); then
     if [[ "${PROFILE:-}" == "core" ]]; then
       log_info "Optional applications are disabled for the core profile; skipping optional packages for module '$module'."
     else

@@ -1,5 +1,5 @@
-# macOS and Fedora shared zsh configuration.
-# Oh My Zsh provides plugins; Powerlevel10k is the prompt on both platforms.
+# macOS, Fedora, and Ubuntu-on-WSL2 shared zsh configuration.
+# Oh My Zsh provides plugins; Powerlevel10k is the prompt on every platform.
 
 if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
@@ -88,12 +88,20 @@ unset _system_init_zsh_autosuggestions
 bindkey '^[[A' history-substring-search-up
 bindkey '^[[B' history-substring-search-down
 
-# Powerlevel10k configuration (same file on Fedora and macOS).
+# Powerlevel10k configuration (same file on Fedora, macOS, and Ubuntu/WSL2).
 [[ -f "$HOME/.p10k.zsh" ]] && source "$HOME/.p10k.zsh"
 
 # Modern directory listing
 alias ls='eza --icons'
 alias ll='eza -lah --icons --git'
+
+# Debian/Ubuntu install fd and bat under names that avoid package conflicts.
+if ! command -v fd >/dev/null 2>&1 && command -v fdfind >/dev/null 2>&1; then
+  alias fd='fdfind'
+fi
+if ! command -v bat >/dev/null 2>&1 && command -v batcat >/dev/null 2>&1; then
+  alias bat='batcat'
+fi
 
 # Useful aliases
 alias n='ninja'
@@ -126,3 +134,10 @@ if [[ -f "$_system_init_zsh_syntax_highlighting" ]]; then
 fi
 unset _system_init_zsh_syntax_highlighting
 unset -f _system_init_zsh_plugin_path
+
+# fnm
+FNM_PATH="/home/aartan/.local/share/fnm"
+if [ -d "$FNM_PATH" ]; then
+  export PATH="$FNM_PATH:$PATH"
+  eval "$(fnm env --shell zsh)"
+fi

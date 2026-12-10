@@ -120,6 +120,54 @@ exec zsh
 
 macOS may ask for your password when changing your own login shell.
 
+## Ubuntu/WSL2: Windows Terminal does not show the Nerd Font
+
+The font must be installed on the Windows side, not only inside WSL. Check both:
+
+```bash
+./scripts/doctor.sh
+ls -l ~/.local/share/fonts/JetBrainsMono/JetBrainsMonoNerdFont-Regular.ttf
+windows_localappdata="$(cmd.exe /d /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r' | tail -n1)"
+ls -l "$(wslpath -u "${windows_localappdata}\\Microsoft\\Windows\\Fonts")"
+```
+
+If the Windows copy is missing, WSL interop is probably unavailable or the
+registry write failed. Install the font manually:
+
+```bash
+explorer.exe "$(wslpath -w ~/.local/share/fonts/JetBrainsMono)"
+```
+
+Select the `.ttf` files, right-click, and choose **Install**. Then reopen
+Windows Terminal and set the profile font face to `JetBrainsMono Nerd Font`.
+See [Ubuntu on WSL2](ubuntu-wsl.md) for details.
+
+## Ubuntu/WSL2: apt errors
+
+Refresh package lists and retry:
+
+```bash
+sudo apt-get update
+./install.sh --module terminal
+```
+
+If another apt process holds the lock, wait for the Windows Update or
+unattended-upgrades process to finish, then rerun. The installer uses
+`--no-install-recommends` and does not remove packages automatically.
+
+## Ubuntu/WSL2: the login shell is still bash
+
+```bash
+getent passwd "$USER"
+echo "$SHELL"
+exec zsh
+```
+
+`$SHELL` is not updated in the current session. Open a new Windows Terminal tab
+after the installer changes the login shell. If the Windows Terminal profile
+explicitly runs `bash`, remove that command override and keep the default
+`wsl.exe -d <distro>` command.
+
 ## DNF repository errors
 
 The installer manages these third-party repositories:

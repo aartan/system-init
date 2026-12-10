@@ -87,7 +87,13 @@ validation_required_commands() {
   if [[ "$PLATFORM" == "fedora" ]]; then
     commands+=(dnf rpm systemctl)
     if ! sudo_binary_valid; then
-      record_failure "sudo is required at $SUDO_BIN (absolute, executable, non-symlink)."
+      record_failure "sudo is required at $SUDO_BIN as a trusted absolute executable."
+      failed=1
+    fi
+  elif [[ "$PLATFORM" == "ubuntu" ]]; then
+    commands+=(apt-get dpkg)
+    if ! sudo_binary_valid; then
+      record_failure "sudo is required at $SUDO_BIN as a trusted absolute executable."
       failed=1
     fi
   fi
@@ -134,6 +140,12 @@ validation_package_manifests() {
       fi
 
       case "$manager" in
+        apt)
+          if [[ "$PLATFORM" != "ubuntu" ]]; then
+            record_failure "Package manager '$manager' is not valid on $PLATFORM ($file)."
+            failed=1
+          fi
+          ;;
         dnf|flatpak)
           if [[ "$PLATFORM" != "fedora" ]]; then
             record_failure "Package manager '$manager' is not valid on $PLATFORM ($file)."

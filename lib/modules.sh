@@ -28,6 +28,30 @@ modules_exists() {
   [[ -f "$module_dir/module.conf" && ! -L "$module_dir/module.conf" ]]
 }
 
+# Platforms may limit the modules they support. An empty list means every
+# module in config/modules.conf is available.
+module_platform_supported() {
+  local wanted="${1:-}"
+  local item
+
+  [[ -n "$wanted" ]] || return 1
+  [[ -n "${PLATFORM_SUPPORTED_MODULES:-}" ]] || return 0
+  for item in $PLATFORM_SUPPORTED_MODULES; do
+    [[ "$item" == "$wanted" ]] && return 0
+  done
+  return 1
+}
+
+modules_core_modules() {
+  local module
+  local source="${PLATFORM_CORE_MODULES:-${CORE_MODULES:-}}"
+
+  for module in $source; do
+    [[ -z "$module" ]] && continue
+    printf '%s\n' "$module"
+  done
+}
+
 # Resolve a module hook to an absolute path that is guaranteed to live under
 # modules/. Symlinked module directories and hooks are refused: a checkout
 # owned by another user must not be able to inject code into the installer.
@@ -66,18 +90,17 @@ module_in_list() {
 modules_profile_modules() {
   local profile="$1"
   local module
-  local -a items=()
 
   case "$profile" in
     core)
-      read -r -a items <<<"${CORE_MODULES:-}"
-      for module in "${items[@]}"; do
-        [[ -z "$module" ]] && continue
-        printf '%s\n' "$module"
-      done
+      modules_core_modules
       ;;
     extended)
-      modules_all
+      [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" == "1" ]] || return 1
+      while IFS= read -r module; do
+        module_platform_supported "$module" || continue
+        printf '%s\n' "$module"
+      done < <(modules_all)
       ;;
     *)
       return 1
@@ -99,7 +122,13 @@ modules_profile_validate() {
       ;;
   esac
 
-  read -r -a items <<<"${CORE_MODULES:-}"
+  if [[ "$profile" == "extended" ]] && [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" != "1" ]]; then
+    log_error "The extended profile is not supported on $PLATFORM_NAME."
+    log_error "Use --profile core on this platform."
+    return 1
+  fi
+
+  mapfile -t items < <(modules_core_modules)
   if (( ${#items[@]} == 0 )); then
     log_error "The core profile does not list any modules."
     return 1
@@ -109,6 +138,10 @@ modules_profile_validate() {
     [[ -z "$module" ]] && continue
     if ! modules_exists "$module"; then
       log_error "Core profile references unknown module: $module"
+      failed=1
+    fi
+    if ! module_platform_supported "$module"; then
+      log_error "Core profile references module '$module', which is not supported on $PLATFORM_NAME."
       failed=1
     fi
     if module_in_list "$module" "${EXTENDED_ONLY_MODULES:-}"; then
@@ -174,6 +207,7 @@ modules_resolve() {
 
   if (( ${#requested[@]} == 0 )); then
     while IFS= read -r module; do
+      module_platform_supported "$module" || continue
       queue+=("$module")
       wanted["$module"]=1
     done < <(modules_all)
@@ -181,6 +215,11 @@ modules_resolve() {
     for module in "${requested[@]}"; do
       if ! modules_exists "$module"; then
         log_error "Unknown module: $module"
+        return 1
+      fi
+      if ! module_platform_supported "$module"; then
+        log_error "Module '$module' is not supported on $PLATFORM_NAME."
+        log_error "Supported modules: ${PLATFORM_SUPPORTED_MODULES:-all}"
         return 1
       fi
       if [[ -z "${wanted[$module]:-}" ]]; then
@@ -201,6 +240,10 @@ modules_resolve() {
         fi
         if ! modules_exists "$dep"; then
           log_error "Module '$module' depends on unknown module '$dep'."
+          return 1
+        fi
+        if ! module_platform_supported "$dep"; then
+          log_error "Module '$module' depends on '$dep', which is not supported on $PLATFORM_NAME."
           return 1
         fi
         if [[ -z "${wanted[$dep]:-}" ]]; then
@@ -231,6 +274,7 @@ modules_list() {
   local module description count
   printf '%-16s %-8s %s\n' "MODULE" "PACKAGES" "DESCRIPTION"
   while IFS= read -r module; do
+    module_platform_supported "$module" || continue
     description="$(module_description_or_default "$module")"
     count="$(packages_count_module "$module")"
     printf '%-16s %-8s %s\n' "$module" "$count" "$description"
@@ -240,7 +284,12 @@ modules_list() {
   while IFS= read -r module; do
     printf ' %s' "$module"
   done < <(modules_profile_modules core)
-  printf '\nExtended profile: all modules\n'
+  printf '\n'
+  if [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" == "1" ]]; then
+    printf 'Extended profile: all modules\n'
+  else
+    printf 'Extended profile: unavailable on %s\n' "$PLATFORM_NAME"
+  fi
 }
 
 modules_run() {

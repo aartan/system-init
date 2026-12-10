@@ -39,6 +39,8 @@ source "$REPO_ROOT/lib/dotfiles.sh"
 # shellcheck source=lib/backups.sh
 source "$REPO_ROOT/lib/backups.sh"
 trap 'state_lock_release' EXIT
+# shellcheck source=installers/apt.sh
+source "$REPO_ROOT/installers/apt.sh"
 # shellcheck source=installers/dnf.sh
 source "$REPO_ROOT/installers/dnf.sh"
 # shellcheck source=installers/flatpak.sh
@@ -92,6 +94,26 @@ PROTECTED_DNF=(
   kernel-core
 )
 
+PROTECTED_APT=(
+  apt
+  bash
+  ca-certificates
+  coreutils
+  curl
+  dpkg
+  git
+  gnupg
+  gzip
+  libc6
+  openssl
+  passwd
+  sudo
+  systemd
+  tar
+  util-linux
+  xz-utils
+)
+
 usage() {
   cat <<'EOF'
 Usage: ./uninstall.sh [OPTIONS]
@@ -102,7 +124,8 @@ Options:
   --restore-backups  Restore the newest backup snapshot first.
   --allow-legacy     Allow restoring an unverified v1 snapshot (explicit).
   --allow-unsigned   Allow restoring an unsigned v2 snapshot (hashes only).
-  --packages         Remove declared Flatpak apps and non-protected DNF packages.
+  --packages         Remove declared Flatpak apps and non-protected apt, DNF,
+                     or Homebrew packages.
   --yes, -y          Skip the package-removal confirmation prompt.
   --non-interactive  Never prompt; implies --yes.
   --purge-state      Delete all system-init backups, logs, and state (explicit).
@@ -256,6 +279,7 @@ if [[ "$REMOVE_PACKAGES" == "1" && "$restore_failed" == "1" ]]; then
 elif [[ "$REMOVE_PACKAGES" == "1" ]]; then
   log_section "Declared packages"
   flatpak_apps=()
+  apt_packages=()
   dnf_packages=()
   brew_formulae=()
   cask_apps=()
@@ -281,6 +305,17 @@ elif [[ "$REMOVE_PACKAGES" == "1" ]]; then
         flatpak)
           if flatpak_package_installed "$package"; then
             flatpak_apps+=("$package")
+          fi
+          ;;
+        apt)
+          if apt_package_installed "$package"; then
+            protected=0
+            for item in "${PROTECTED_APT[@]}"; do
+              [[ "$item" == "$package" ]] && protected=1
+            done
+            if (( protected == 0 )); then
+              apt_packages+=("$package")
+            fi
           fi
           ;;
         dnf)
@@ -318,10 +353,11 @@ elif [[ "$REMOVE_PACKAGES" == "1" ]]; then
     macos_apps+=("alacritty")
   fi
 
-  if (( ${#flatpak_apps[@]} == 0 && ${#dnf_packages[@]} == 0 && ${#brew_formulae[@]} == 0 && ${#cask_apps[@]} == 0 && ${#macos_apps[@]} == 0 )); then
+  if (( ${#flatpak_apps[@]} == 0 && ${#apt_packages[@]} == 0 && ${#dnf_packages[@]} == 0 && ${#brew_formulae[@]} == 0 && ${#cask_apps[@]} == 0 && ${#macos_apps[@]} == 0 )); then
     log_info "No removable declared packages are installed."
   else
     printf 'Flatpak apps: %s\n' "${flatpak_apps[*]:-none}"
+    printf 'APT packages: %s\n' "${apt_packages[*]:-none}"
     printf 'DNF packages: %s\n' "${dnf_packages[*]:-none}"
     printf 'Homebrew formulae: %s\n' "${brew_formulae[*]:-none}"
     printf 'Homebrew casks: %s\n' "${cask_apps[*]:-none}"
@@ -329,6 +365,7 @@ elif [[ "$REMOVE_PACKAGES" == "1" ]]; then
 
     if [[ "$DRY_RUN" == "1" ]]; then
       (( ${#flatpak_apps[@]} > 0 )) && log_dry "flatpak uninstall ${flatpak_apps[*]}"
+      (( ${#apt_packages[@]} > 0 )) && log_dry "sudo apt-get purge ${apt_packages[*]}"
       (( ${#dnf_packages[@]} > 0 )) && log_dry "sudo dnf remove ${dnf_packages[*]}"
       (( ${#brew_formulae[@]} > 0 )) && log_dry "brew uninstall ${brew_formulae[*]}"
       (( ${#cask_apps[@]} > 0 )) && log_dry "brew uninstall --cask ${cask_apps[*]}"
@@ -349,6 +386,9 @@ elif [[ "$REMOVE_PACKAGES" == "1" ]]; then
       if [[ "$confirmed" == "1" ]]; then
         if (( ${#flatpak_apps[@]} > 0 )); then
           flatpak_remove "${flatpak_apps[@]}" || record_failure "Flatpak removal failed."
+        fi
+        if (( ${#apt_packages[@]} > 0 )); then
+          apt_remove "${apt_packages[@]}" || record_failure "apt removal failed."
         fi
         if (( ${#dnf_packages[@]} > 0 )); then
           dnf_remove "${dnf_packages[@]}" || record_failure "DNF removal failed."

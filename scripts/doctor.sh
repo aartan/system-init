@@ -36,6 +36,8 @@ source "$REPO_ROOT/lib/modules.sh"
 source "$REPO_ROOT/lib/dotfiles.sh"
 # shellcheck source=../lib/backups.sh
 source "$REPO_ROOT/lib/backups.sh"
+# shellcheck source=installers/apt.sh
+source "$REPO_ROOT/installers/apt.sh"
 # shellcheck source=installers/dnf.sh
 source "$REPO_ROOT/installers/dnf.sh"
 # shellcheck source=installers/flatpak.sh
@@ -104,7 +106,7 @@ missing_required=0
 missing_optional=0
 installed_count=0
 
-while IFS= read -r module; do
+for module in "${SELECTED_MODULES[@]}"; do
   file="$(packages_module_file "$module")"
   [[ -f "$file" ]] || continue
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -115,6 +117,9 @@ while IFS= read -r module; do
 
     present=1
     case "$manager" in
+      apt)
+        apt_package_installed "$package" && present=0
+        ;;
       dnf)
         rpm -q --whatprovides -- "$package" >/dev/null 2>&1 && present=0
         ;;
@@ -142,7 +147,7 @@ while IFS= read -r module; do
       fail "Required package missing: $package"
     fi
   done <"$file"
-done < <(modules_all)
+done
 
 if (( missing_required == 0 )); then
   ok "All required declared packages are installed ($installed_count present)."
@@ -243,7 +248,9 @@ fi
 # Runtimes
 # ---------------------------------------------------------------------------
 log_section "Runtimes"
-if [[ -x "$MISE_BIN" ]]; then
+if ! module_selected development; then
+  log_info "The development module is not available on this platform; skipping mise checks."
+elif [[ -x "$MISE_BIN" ]]; then
   ok "mise is installed: $(mise_installed_version)"
   mise_verify_runtimes_readonly || true
 else
@@ -278,6 +285,14 @@ if [[ "$PLATFORM" != "macos" ]] && have_command fc-match; then
   fi
 fi
 
+if [[ "$PLATFORM" == "ubuntu" ]]; then
+  if fonts_windows_verify; then
+    ok "JetBrainsMono Nerd Font is installed for the Windows user."
+  else
+    warn "JetBrainsMono Nerd Font is not installed for the Windows user; Windows Terminal cannot use it yet."
+  fi
+fi
+
 if [[ "$PLATFORM" == "macos" ]]; then
   if alacritty_verify_installed; then
     ok "Alacritty $ALACRITTY_VERSION is installed."
@@ -296,7 +311,9 @@ fi
 # Databases
 # ---------------------------------------------------------------------------
 log_section "Databases"
-if [[ "$ENABLE_DATABASE_SERVICES" == "1" ]]; then
+if ! module_selected databases; then
+  log_info "The databases module is not available on this platform; skipping database checks."
+elif [[ "$ENABLE_DATABASE_SERVICES" == "1" ]]; then
   if [[ "$PLATFORM" == "macos" ]]; then
     if [[ -d /Applications/Postgres.app ]]; then
       if [[ -x /Applications/Postgres.app/Contents/Versions/latest/bin/pg_isready ]] \
@@ -335,7 +352,9 @@ fi
 # Virtualization
 # ---------------------------------------------------------------------------
 log_section "Virtualization"
-if [[ "$ENABLE_VIRTUALIZATION_SERVICES" == "1" ]]; then
+if ! module_selected virtualization; then
+  log_info "The virtualization module is not available on this platform; skipping virtualization checks."
+elif [[ "$ENABLE_VIRTUALIZATION_SERVICES" == "1" ]]; then
   if [[ "$PLATFORM" == "macos" ]]; then
     if [[ "$(sysctl -n kern.hv_support 2>/dev/null || printf '0')" == "1" ]]; then
       ok "Apple Hypervisor framework is available."
@@ -398,6 +417,23 @@ if [[ "$PLATFORM" == "macos" ]]; then
     else
       warn "No Podman machine is running and automatic setup is disabled."
     fi
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Ubuntu on WSL2 integration
+# ---------------------------------------------------------------------------
+if [[ "$PLATFORM" == "ubuntu" ]]; then
+  log_section "Ubuntu on WSL2 integration"
+  if ubuntu_wsl_detected; then
+    ok "Running inside WSL2."
+  else
+    fail "WSL2 was not detected."
+  fi
+  if have_command wslpath; then
+    ok "wslpath is available for Windows integration."
+  else
+    warn "wslpath is missing; Windows Terminal font integration cannot run."
   fi
 fi
 

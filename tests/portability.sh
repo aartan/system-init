@@ -208,6 +208,41 @@ else
   fail "Alacritty direct-install pins are incomplete"
 fi
 
+# ---------------------------------------------------------------------------
+# Ubuntu on WSL2 manifests
+# ---------------------------------------------------------------------------
+UBUNTU_MANIFESTS=("$ROOT"/modules/*/packages.ubuntu)
+if grep -hE '^[[:space:]]*(dnf|flatpak|brew|cask)[[:space:]]' "${UBUNTU_MANIFESTS[@]}" >/dev/null 2>&1; then
+  fail "Ubuntu manifests contain non-apt package managers"
+else
+  pass "Ubuntu manifests use apt only"
+fi
+
+missing=0
+for package in zsh tmux fzf ripgrep fd-find bat eza btop netcat-openbsd \
+  zsh-autosuggestions zsh-syntax-highlighting; do
+  if ! grep -hFxq "apt $package" "${UBUNTU_MANIFESTS[@]}"; then
+    fail "missing Ubuntu package: $package"
+    missing=1
+  fi
+done
+(( missing == 0 )) && pass "required Ubuntu terminal packages are declared"
+
+if grep -q '^apt alacritty$' "$ROOT/modules/terminal/packages.ubuntu"; then
+  fail "Ubuntu should not install Alacritty inside WSL2"
+else
+  pass "Ubuntu uses Windows Terminal and does not install Alacritty"
+fi
+
+if [[ -f "$ROOT/platforms/ubuntu/platform.conf" ]] \
+  && grep -q '^PLATFORM_SUPPORTED_MODULES="core fonts terminal"$' \
+    "$ROOT/platforms/ubuntu/platform.conf" \
+  && grep -q '^PLATFORM_EXTENDED_SUPPORTED=0$' "$ROOT/platforms/ubuntu/platform.conf"; then
+  pass "Ubuntu platform is limited to the terminal path"
+else
+  fail "Ubuntu platform module/profile limits are missing"
+fi
+
 printf '\nPortability test summary: %d passed, %d failed\n' "$PASSES" "$FAILURES"
 if (( FAILURES > 0 )); then
   exit 1

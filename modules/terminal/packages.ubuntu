@@ -1,0 +1,14 @@
+# Alacritty is intentionally not installed inside WSL2: Windows Terminal is
+# the supported terminal host. The managed alacritty.toml remains available
+# for users who run a Linux GUI terminal through WSLg.
+apt zsh
+apt tmux
+apt fzf
+apt ripgrep
+apt fd-find
+apt bat
+apt eza
+apt btop
+apt netcat-openbsd
+apt zsh-autosuggestions
+apt zsh-syntax-highlighting

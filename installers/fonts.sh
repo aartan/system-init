@@ -107,10 +107,35 @@ fonts_replace_file() {
   install -m 0644 "$source" "$destination"
 }
 
+# On Ubuntu-on-WSL2, also install the font into the Windows user's font
+# directory so Windows Terminal can use it. Failure is a warning, never a
+# failed font installation inside WSL.
+fonts_windows_sync() {
+  [[ "${PLATFORM:-}" == "ubuntu" ]] || return 0
+  declare -F fonts_windows_install >/dev/null 2>&1 || return 0
+
+  if declare -F fonts_windows_verify >/dev/null 2>&1 && fonts_windows_verify; then
+    log_debug "JetBrainsMono Nerd Font is already installed for the Windows user."
+    report_present "JetBrainsMono Nerd Font (Windows)"
+    return 0
+  fi
+
+  if fonts_windows_install; then
+    if [[ "$DRY_RUN" != "1" ]]; then
+      report_installed "JetBrainsMono Nerd Font (Windows)"
+    fi
+  else
+    record_warning "The Nerd Font could not be installed for the Windows user."
+    log_warn "Windows Terminal needs the font installed on Windows; see docs/ubuntu-wsl.md."
+  fi
+  return 0
+}
+
 fonts_install() {
   if fonts_verify_installed; then
     log_debug "Nerd Fonts v${NERD_FONTS_VERSION} JetBrainsMono is already installed."
     report_present "Nerd Fonts v${NERD_FONTS_VERSION} JetBrainsMono"
+    fonts_windows_sync
     return 0
   fi
 
@@ -119,6 +144,7 @@ fonts_install() {
     if [[ "${PLATFORM:-fedora}" != "macos" ]]; then
       log_dry "fc-cache -f $(log_cmd "$FONT_DIR")"
     fi
+    fonts_windows_sync
     return 0
   fi
 
@@ -197,4 +223,5 @@ fonts_install() {
 
   log_success "Installed Nerd Fonts v${NERD_FONTS_VERSION} JetBrainsMono."
   report_installed "Nerd Fonts v${NERD_FONTS_VERSION} JetBrainsMono"
+  fonts_windows_sync
 }

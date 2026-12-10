@@ -48,6 +48,8 @@ source "$REPO_ROOT/lib/validation.sh"
 # shellcheck source=lib/git_identity.sh
 source "$REPO_ROOT/lib/git_identity.sh"
 
+# shellcheck source=installers/apt.sh
+source "$REPO_ROOT/installers/apt.sh"
 # shellcheck source=installers/dnf.sh
 source "$REPO_ROOT/installers/dnf.sh"
 # shellcheck source=installers/flatpak.sh
@@ -245,11 +247,19 @@ select_profile() {
   fi
 
   printf '\nInstallation profile:\n'
-  printf '  1) Core development (required packages only)\n'
-  printf '  2) Extended workstation (all modules, including optional desktop apps)\n'
+  printf '  1) %s\n' "${PLATFORM_PROFILE_CORE_DESCRIPTION:-Core development (required packages only)}"
+  if [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" == "1" ]]; then
+    printf '  2) Extended workstation (all modules, including optional desktop apps)\n'
+  else
+    printf '     Extended workstation is unavailable on %s.\n' "$PLATFORM_NAME"
+  fi
 
   while true; do
-    printf 'Select [1/2] (default 1): '
+    if [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" == "1" ]]; then
+      printf 'Select [1/2] (default 1): '
+    else
+      printf 'Select [1] (default 1): '
+    fi
     if ! read -r choice; then
       printf '\n'
       PROFILE=core
@@ -261,11 +271,18 @@ select_profile() {
         break
         ;;
       2)
-        PROFILE=extended
-        break
+        if [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" == "1" ]]; then
+          PROFILE=extended
+          break
+        fi
+        printf 'The extended profile is unavailable on %s. Enter 1.\n' "$PLATFORM_NAME"
         ;;
       *)
-        printf 'Enter 1 or 2.\n'
+        if [[ "${PLATFORM_EXTENDED_SUPPORTED:-1}" == "1" ]]; then
+          printf 'Enter 1 or 2.\n'
+        else
+          printf 'Enter 1.\n'
+        fi
         ;;
     esac
   done
@@ -397,6 +414,12 @@ prompt_restart() {
   # macOS has used /bin/zsh as the default login shell since Catalina, and the
   # installer only configures zsh. A new terminal is sufficient on macOS.
   [[ "$PLATFORM" == "macos" ]] && return 0
+  # WSL2 does not need a reboot for shell changes; a new Windows Terminal tab
+  # starts a fresh login shell.
+  if [[ "$PLATFORM" == "ubuntu" ]]; then
+    log_info "Open a new Windows Terminal tab to load the new zsh login shell."
+    return 0
+  fi
   (( NON_INTERACTIVE == 1 )) && return 0
   [[ -t 0 ]] || return 0
 
@@ -482,9 +505,9 @@ main() {
 
   platform_detect
   case "$PLATFORM" in
-    fedora|macos) ;;
+    fedora|macos|ubuntu) ;;
     linux-unsupported)
-      log_error "This Linux distribution is not supported. Fedora is required."
+      log_error "This Linux distribution is not supported. Fedora, or Ubuntu on WSL2, is required."
       exit 1
       ;;
     *)
@@ -650,6 +673,9 @@ main() {
     printf 'Next steps:\n'
     if [[ "$PLATFORM" == "macos" ]]; then
       printf '  1. Open a new terminal to load the new shell configuration and fonts.\n'
+    elif [[ "$PLATFORM" == "ubuntu" ]]; then
+      printf '  1. Open a new Windows Terminal tab to load zsh and the Nerd Font.\n'
+      printf '     Select "JetBrainsMono Nerd Font" in the Windows Terminal profile settings.\n'
     else
       printf '  1. Restart or log out and back in to apply the new login shell.\n'
     fi

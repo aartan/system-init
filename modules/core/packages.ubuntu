@@ -1,0 +1,30 @@
+# Ubuntu core packages for the terminal-focused WSL2 profile.
+apt git
+apt git-lfs
+apt curl
+apt wget
+apt jq
+apt zip
+apt unzip
+apt tar
+apt xz-utils
+apt gzip
+apt ca-certificates
+apt gnupg
+apt openssl
+apt sudo
+apt build-essential
+apt cmake
+apt ninja-build
+apt pkg-config
+apt libssl-dev
+apt libreadline-dev
+apt zlib1g-dev
+apt libsqlite3-dev
+apt libffi-dev
+apt libbz2-dev
+apt liblzma-dev
+apt shellcheck
+apt fontconfig
+# The managed .zshrc uses nvim as EDITOR.
+apt neovim

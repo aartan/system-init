@@ -162,7 +162,7 @@ dotfiles_row_valid() {
   for token in "${tokens[@]}"; do
     token="${token//[[:space:]]/}"
     case "$token" in
-      all|fedora|macos) ;;
+      all|fedora|macos|ubuntu) ;;
       *)
         _dotfiles_manifest_error "unsupported platform '$token' for $target."
         return 1

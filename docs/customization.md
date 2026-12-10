@@ -2,14 +2,18 @@
 
 ## Packages
 
-Packages are declared per module in `modules/<name>/packages.fedora` and
-`modules/<name>/packages.macos`:
+Packages are declared per module in `modules/<name>/packages.fedora`,
+`modules/<name>/packages.ubuntu`, and `modules/<name>/packages.macos`:
 
 ```text
 # Fedora
 dnf        git
 dnf        some-package  optional
 flatpak    md.obsidian.Obsidian  optional
+
+# Ubuntu on WSL2
+apt        git
+apt        some-package  optional
 
 # macOS
 brew       git
@@ -20,7 +24,8 @@ cask       visual-studio-code
 Rows are whitespace-delimited. Use one package per line. Mark desktop
 applications and non-essential tools as `optional`; a failed optional install is
 reported as a warning instead of stopping the run. macOS system-init manifests
-currently declare every package as required.
+currently declare every package as required. Ubuntu on WSL2 uses `apt` rows and
+only supports the `core`, `fonts`, and `terminal` modules.
 
 Preview changes with:
 
@@ -37,8 +42,9 @@ MODULE_DESCRIPTION="Short description"
 MODULE_DEPENDS="core"
 ```
 
-Add `modules/<name>/packages.fedora` and/or `packages.macos` for packages. Add
-`modules/<name>/post-install.sh` when configuration or verification is needed:
+Add `modules/<name>/packages.fedora`, `packages.ubuntu`, and/or
+`packages.macos` for packages. Add `modules/<name>/post-install.sh` when
+configuration or verification is needed:
 
 ```bash
 #!/usr/bin/env bash
@@ -67,7 +73,7 @@ module  strategy  platforms  source  target
 ```
 
 - `strategy`: `symlink` or `copy`
-- `platforms`: `all`, `fedora`, `macos`, or a comma-separated list
+- `platforms`: `all`, `fedora`, `macos`, `ubuntu`, or a comma-separated list
 - `source`: repository-relative path
 - `target`: path relative to `$HOME`
 
@@ -118,6 +124,8 @@ DEV_SETUP_GIT_EMAIL="you@example.com" \
   Fedora.
 - `config/runtimes.macos.conf`: the macOS runtime set. It installs Node.js LTS
   only.
+- Ubuntu on WSL2 currently stops at the terminal setup, so no runtime file is
+  used there.
 
 When `config/runtimes.<platform>.conf` exists, it replaces the shared runtime
 file for that platform.

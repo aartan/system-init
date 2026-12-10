@@ -35,6 +35,8 @@ source "$REPO_ROOT/lib/modules.sh"
 # shellcheck source=../lib/backups.sh
 source "$REPO_ROOT/lib/backups.sh"
 trap 'state_lock_release' EXIT
+# shellcheck source=installers/apt.sh
+source "$REPO_ROOT/installers/apt.sh"
 # shellcheck source=installers/dnf.sh
 source "$REPO_ROOT/installers/dnf.sh"
 # shellcheck source=installers/flatpak.sh
@@ -58,7 +60,7 @@ config/runtimes.macos.conf). Pins are never changed automatically.
 
 Options:
   --dry-run         Show commands without changing the system.
-  --skip-packages   Do not run dnf or Flatpak updates.
+  --skip-packages   Do not update apt, dnf, Flatpak, or Homebrew packages.
   --skip-runtimes   Do not reinstall mise runtimes.
   --skip-repo       Do not pull the system-init Git checkout.
   -h, --help        Show this help.
@@ -112,6 +114,8 @@ if [[ "$SKIP_PACKAGES" != "1" ]]; then
 
   if [[ "$PLATFORM" == "fedora" ]]; then
     dnf_update || record_failure "DNF update failed."
+  elif [[ "$PLATFORM" == "ubuntu" ]]; then
+    apt_upgrade || record_failure "apt update/upgrade failed."
   elif [[ "$PLATFORM" == "macos" ]]; then
     brew_update || record_failure "Homebrew update failed."
   fi
@@ -139,7 +143,7 @@ if [[ "$SKIP_REPO" != "1" ]]; then
   fi
 fi
 
-if [[ "$SKIP_RUNTIMES" != "1" ]]; then
+if [[ "$SKIP_RUNTIMES" != "1" ]] && module_selected development; then
   mise_install_runtimes || record_failure "Runtime update failed."
 else
   log_info "Skipping runtime updates."

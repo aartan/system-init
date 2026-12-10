@@ -13,12 +13,16 @@ PLATFORM_SUPPORTED=0
 PLATFORM_PACKAGE_MANAGERS=""
 PLATFORM_ARCH=""
 FEDORA_VERSION=""
+UBUNTU_VERSION=""
 # Set by lib/bootstrap.sh on macOS. Defaults keep library-only callers safe.
 BREW_PREFIX="${BREW_PREFIX:-/opt/homebrew}"
 BREW_BIN="${BREW_BIN:-$BREW_PREFIX/bin/brew}"
 # Consumed by platforms/fedora/platform.sh.
 # shellcheck disable=SC2034
 FEDORA_MIN_VERSION=43
+# Consumed by platforms/ubuntu/platform.sh.
+# shellcheck disable=SC2034
+UBUNTU_MIN_VERSION=24.04
 
 platform_detect() {
   local kernel
@@ -36,6 +40,10 @@ platform_detect() {
           PLATFORM="fedora"
           # shellcheck disable=SC2034
           FEDORA_VERSION="${VERSION_ID:-}"
+        elif [[ "${ID:-}" == "ubuntu" ]]; then
+          PLATFORM="ubuntu"
+          # shellcheck disable=SC2034
+          UBUNTU_VERSION="${VERSION_ID:-}"
         else
           PLATFORM="linux-unsupported"
         fi
@@ -124,7 +132,7 @@ platform_sudo_prepare() {
   fi
 
   if ! sudo_binary_valid; then
-    log_error "sudo is required at $SUDO_BIN (absolute, executable, non-symlink)."
+    log_error "sudo is required at $SUDO_BIN as a trusted absolute executable."
     return 1
   fi
 

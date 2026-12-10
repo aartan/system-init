@@ -8,7 +8,7 @@ fi
 DEV_SETUP_COMMON_SOURCED=1
 
 # Repository scripts must never resolve privileged commands through a
-# user-controlled PATH. Fedora keeps the system-only PATH. macOS needs the
+# user-controlled PATH. Linux keeps the system-only PATH. macOS needs the
 # validated Homebrew prefix for brew, bash and the requested CLI tools.
 if [[ "$(uname -s)" == "Darwin" ]]; then
   PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -111,7 +111,30 @@ target_user_is_valid() {
 }
 
 sudo_binary_valid() {
-  [[ "$SUDO_BIN" == /* && -f "$SUDO_BIN" && -x "$SUDO_BIN" && ! -L "$SUDO_BIN" ]]
+  local resolved owner permissions
+
+  [[ "$SUDO_BIN" == /* && -f "$SUDO_BIN" && -x "$SUDO_BIN" ]] || return 1
+
+  # Ubuntu 26.04 ships sudo-rs and exposes /usr/bin/sudo through
+  # update-alternatives, so the standard entrypoint is a root-owned symlink.
+  # Accept it only when the resolved binary is root-owned, not writable by
+  # group or others, and lives in a system directory.
+  if [[ -L "$SUDO_BIN" ]]; then
+    [[ "${PLATFORM:-}" == "ubuntu" ]] || return 1
+    resolved="$(path_canonicalize "$SUDO_BIN" 2>/dev/null)" || return 1
+    [[ -f "$resolved" && -x "$resolved" && ! -L "$resolved" ]] || return 1
+    case "$resolved" in
+      /usr/bin/*|/usr/sbin/*|/usr/lib/*) ;;
+      *) return 1 ;;
+    esac
+    owner="$(file_owner_uid "$resolved" 2>/dev/null)" || return 1
+    [[ "$owner" == "0" ]] || return 1
+    permissions="$(file_mode "$resolved" 2>/dev/null)" || return 1
+    [[ "$permissions" =~ ^[0-7]{3,4}$ ]] || return 1
+    (( (8#$permissions & 022) == 0 )) || return 1
+  fi
+
+  return 0
 }
 
 require_command() {
@@ -182,7 +205,7 @@ run_sudo() {
     return 0
   fi
   if ! sudo_binary_valid; then
-    log_error "Refusing to run sudo: expected an absolute, non-symlink executable at $SUDO_BIN."
+    log_error "Refusing to run sudo: $SUDO_BIN is not a trusted absolute executable."
     return 1
   fi
   log_debug "exec: sudo $(log_cmd "$@")"

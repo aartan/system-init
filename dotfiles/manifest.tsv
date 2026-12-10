@@ -1,7 +1,7 @@
 # system-init dotfiles manifest
 # Columns: module<TAB>strategy<TAB>platforms<TAB>source<TAB>target
 # strategy: symlink | copy
-# platforms: all | fedora | macos, comma-separated
+# platforms: all | fedora | macos | ubuntu, comma-separated
 # target is relative to $HOME.
 core	symlink	all	dotfiles/home/.gitconfig	.gitconfig
 terminal	symlink	all	dotfiles/home/.zshrc	.zshrc
